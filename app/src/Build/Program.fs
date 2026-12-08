@@ -19,7 +19,7 @@ Environment.GetCommandLineArgs()
 let srcDir = Path.getDirectory __SOURCE_DIRECTORY__
 let rootDir = Path.getDirectory srcDir
 let repoDir = Path.getDirectory rootDir
-let appDir = srcDir </> "App"
+let appDir = srcDir </> "Blog"
 let e2eDir = repoDir </> "e2e"
 let outDir = appDir </> "out"
 let wwwrootDir = outDir </> "wwwroot"

@@ -1,95 +1,133 @@
 name: Deploy
 on:
   push:
-    branches:
-      - main
-    paths-ignore:
-      - '**.md'
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      staging_run_id:
+        description: Successful staging run ID whose reviewed Blog image will go live
+        required: true
+        type: string
 
 concurrency:
   group: andymeier-deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  update:
-    name: Update
+  deploy:
+    name: ${{ github.event_name == 'push' && 'Deploy staging' || 'Promote production' }}
+    if: github.ref == 'refs/heads/main' && github.repository == 'meiermade/andymeier'
+    environment: ${{ github.event_name == 'push' && 'staging' || 'production' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
+      actions: read
       id-token: write
+    outputs:
+      revision: ${{ steps.update.outputs.revision }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select accepted staging image
+        if: github.event_name == 'workflow_dispatch'
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: bash pulumi/blog-release.sh select
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
-      - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@v3
+          cache: npm
+          cache-dependency-path: pulumi/package-lock.json
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
           install_components: gke-gcloud-auth-plugin
-      - name: Install Packages
-        working-directory: ./pulumi
-        run: npm ci
-      - name: TypeScript Check
-        working-directory: ./pulumi
-        run: npm run check
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          version: latest
-      - name: Expose GitHub Actions cache env
-        uses: actions/github-script@v9
-        with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env['ACTIONS_CACHE_URL'])
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env['ACTIONS_RUNTIME_TOKEN'])
-      - name: Authenticate Pulumi
-        uses: pulumi/auth-actions@v2
+      - run: npm ci
+        working-directory: pulumi
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+        if: github.event_name == 'push'
+      - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
         with:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Update
-        uses: pulumi/actions@v7
+      - name: Apply target stack
+        id: update
+        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d # v7.0.0
         with:
-          work-dir: ./pulumi
+          work-dir: pulumi
           command: up
-          stack-name: prod
+          stack-name: ${{ github.event_name == 'push' && 'meiermade/andymeier/dev' || 'meiermade/andymeier/prod' }}
+          pulumi-version: 3.274.1
+          upsert: ${{ github.event_name == 'push' }}
+          suppress-outputs: true
+          config-map: |
+            andymeier:revision:
+              value: '${{ steps.candidate.outputs.revision || github.sha }}'
+            andymeier:image:
+              value: '${{ steps.candidate.outputs.image }}'
+      - name: Verify the staging Access gate
+        if: github.event_name == 'push'
+        env:
+          IMAGE: ${{ steps.update.outputs.imageDigest }}
+          REVISION: ${{ steps.update.outputs.revision }}
+        run: bash pulumi/blog-release.sh accept
+      - name: Record accepted staging image
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-accepted-${{ github.run_attempt }}
+          path: .release/staging.json
+          if-no-files-found: error
+      - name: Verify the production image matches staging
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DEPLOYED_IMAGE: ${{ steps.update.outputs.imageDigest }}
+          DEPLOYED_REVISION: ${{ steps.update.outputs.revision }}
+          STAGING_IMAGE: ${{ steps.candidate.outputs.image }}
+          STAGING_REVISION: ${{ steps.candidate.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$DEPLOYED_IMAGE" = "$STAGING_IMAGE"
+          test "$DEPLOYED_REVISION" = "$STAGING_REVISION"
 
   e2e:
-    name: E2E
-    needs: update
+    name: Verify public production
+    if: github.event_name == 'workflow_dispatch'
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.deploy.outputs.revision }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.x
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - name: Restore build automation
-        working-directory: ./app
+        working-directory: app
         run: |
           dotnet tool restore
           dotnet paket restore
           dotnet restore src/Build/Build.fsproj
       - name: Verify published regional analytics
-        working-directory: ./app
+        working-directory: app
         env:
           SITE_E2E_BASE_URL: https://andymeier.dev
         run: ./fake.sh VerifyPublishedAnalytics --single-target
       - name: Upload E2E diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: andymeier-deploy-e2e
           path: |

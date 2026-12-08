@@ -1,6 +1,8 @@
-import './zone'
+import { staging } from '../config'
 import './record'
-import './redirect'
-import './settings'
-import './tunnel'
-import './waf'
+
+if (!staging) {
+    require('./redirect')
+    require('./settings')
+    require('./waf')
+}

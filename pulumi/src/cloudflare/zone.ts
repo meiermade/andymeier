@@ -12,5 +12,7 @@ const getZone = (name: string) =>
         }
     }, { provider })
 
-export const andymeierZone = getZone('andymeier.dev')
-export const andrewmeierZone = getZone('andrewmeier.dev')
+export const andymeierZone = config.stagingAccess
+    ? { id: config.stagingAccess.zoneId }
+    : getZone('andymeier.dev')
+export const andrewmeierZone = config.staging ? undefined : getZone('andrewmeier.dev')

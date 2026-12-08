@@ -4,6 +4,7 @@ open Giraffe
 open Microsoft.AspNetCore.Builder
 open Microsoft.AspNetCore.Http
 open Microsoft.AspNetCore.HttpOverrides
+open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.DependencyInjection
 open OpenTelemetry
 open OpenTelemetry.Exporter
@@ -88,6 +89,8 @@ let configureApp (services: Services) (app: WebApplication) =
         .UseForwardedHeaders(forwardedHeadersOptions)
         .Use(fun (ctx:HttpContext) (next:RequestDelegate) ->
             addSecurityHeaders ctx
+            if app.Environment.IsStaging() then
+                ctx.Response.Headers["X-Robots-Tag"] <- "noindex, nofollow"
             next.Invoke ctx)
         .UseSerilogRequestLogging(fun opts ->
             opts.GetLevel <- fun ctx _ _ ->

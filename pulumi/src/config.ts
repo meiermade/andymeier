@@ -3,7 +3,22 @@ import * as path from 'path'
 
 export const rootDir = path.dirname(path.dirname(__dirname))
 
-export const identifier = 'andymeier'
+const stack = pulumi.getStack()
+if (stack !== 'dev' && stack !== 'prod') throw new Error(`Unsupported Blog stack: ${stack}`)
+
+export const staging = stack === 'dev'
+export const identifier = staging ? 'andymeier-dev' : 'andymeier'
+export const hostname = staging ? 'andymeier.net' : 'andymeier.dev'
+
+const blogConfig = new pulumi.Config('andymeier')
+export const revision = blogConfig.get('revision')
+export const promotedImage = blogConfig.get('image')
+if (staging && (revision ? !/^[a-f0-9]{40}$/.test(revision) : !pulumi.runtime.isDryRun())) {
+    throw new Error('Staging requires the source commit SHA')
+}
+if (!staging && !promotedImage && !pulumi.runtime.isDryRun()) {
+    throw new Error('Production requires an accepted staging image digest')
+}
 
 const rawDockerConfig = new pulumi.Config('docker')
 
@@ -22,6 +37,13 @@ export const cloudflareConfig = {
 
 const rawK8sConfig = new pulumi.Config('k8s')
 
+export const stagingAccess = staging ? {
+    zoneId: rawCloudflareConfig.require('zoneId'),
+    teamName: rawCloudflareConfig.require('teamName'),
+    identityProviderId: rawCloudflareConfig.require('googleAccessIdentityProviderId'),
+    policyId: rawCloudflareConfig.require('allowAdminsAccessPolicyId'),
+} : undefined
+
 export const k8sConfig = {
     namespace: rawK8sConfig.require('namespace')
 }
@@ -30,5 +52,5 @@ const rawOpenTelemetryConfig = new pulumi.Config('openTelemetry')
 
 export const openTelemetryConfig = {
     endpoint: rawOpenTelemetryConfig.require('endpoint'),
-    publicEndpoint: rawOpenTelemetryConfig.require('publicEndpoint'),
+    publicEndpoint: staging ? undefined : rawOpenTelemetryConfig.require('publicEndpoint'),
 }

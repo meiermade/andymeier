@@ -50,11 +50,13 @@ const deployment = new k8s.apps.v1.Deployment('app', {
                         securityContext: containerSecurityContext,
                         imagePullPolicy: 'IfNotPresent',
                         env: [
-                            { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' },
+                            { name: 'ASPNETCORE_ENVIRONMENT', value: config.staging ? 'Staging' : 'Production' },
                             { name: 'SERVER_URL', value: 'http://0.0.0.0:5000' },
                             { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.endpoint },
-                            { name: 'ANALYTICS_ENABLED', value: 'true' },
-                            { name: 'PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.publicEndpoint },
+                            ...(config.openTelemetryConfig.publicEndpoint ? [
+                                { name: 'ANALYTICS_ENABLED', value: 'true' },
+                                { name: 'PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.publicEndpoint },
+                            ] : [{ name: 'ANALYTICS_ENABLED', value: 'false' }]),
                         ],
                         resources: {
                             requests: { cpu: '25m', memory: '64Mi' },

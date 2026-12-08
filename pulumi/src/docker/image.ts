@@ -7,10 +7,16 @@ import { provider } from './provider'
 const registryUri = config.dockerConfig.registryUri
 const registryHost = registryUri.split('/')[0]
 
-export const image = new dockerBuild.Image(config.identifier, {
-    tags: [
-        pulumi.interpolate`${registryUri}/${config.identifier}`
-    ],
+const repository = `${registryUri}/andymeier-blog`
+const digestPrefix = `${repository}@sha256:`
+if (config.promotedImage && (!config.promotedImage.startsWith(digestPrefix)
+    || !/^[a-f0-9]{64}$/.test(config.promotedImage.slice(digestPrefix.length)))) {
+    throw new Error('Promotion requires an immutable Blog digest in the configured registry')
+}
+
+const image = config.staging ? new dockerBuild.Image(config.identifier, {
+    tags: [`${repository}:${config.revision ?? 'preview'}`],
+    buildOnPreview: false,
     context: {
         location: path.join(config.rootDir, 'app')
     },
@@ -23,6 +29,8 @@ export const image = new dockerBuild.Image(config.identifier, {
         username: 'oauth2accesstoken',
         password: config.dockerConfig.registryAccessToken,
     }],
-}, { provider })
+}, { provider, retainOnDelete: true }) : undefined
 
-export const imageRef = image.ref
+export const imageRef = image
+    ? pulumi.interpolate`${repository}@${image.digest}`
+    : config.promotedImage ?? `${digestPrefix}${'0'.repeat(64)}`
