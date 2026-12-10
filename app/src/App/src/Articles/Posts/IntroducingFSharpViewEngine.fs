@@ -26,16 +26,34 @@ let private example language (source: string) = pre {
 }
 
 let private introduction =
-    [ paragraph
-          "I used Jinja a lot when I worked in Python. I liked rendering HTML on the server, but I didn’t like switching to a template language to write the last part of a request. By the time I was building apps with Giraffe, I wanted to stay in F#. If a list is empty, I want to write an ordinary if. If I need a row for each item, I want an ordinary for. And if I’m repeating markup, I want to extract a function."
-      p {
-          "That’s why I started "
+    [ p {
+          strong { "TL;DR:" }
+          " "
           link "https://fve.meiermade.com/" "FSharp.ViewEngine"
-          ". At its core, it’s a small library for building and rendering HTML in F#. The library grew to include helpers for interactive pages and a way to install shared components, but I still use it for the same reason: the markup looks like the page, and the code around it works like the rest of my application."
+          " is a small library for building and rendering HTML views in F#."
+      } ]
+
+let private overview =
+    [ p {
+          "I love building web apps in F#. One of the ideas that got me into it came from Scott Wlaschin’s "
+          em { "Domain Modeling Made Functional" }
+          ": think of a web request as a function from a request to a response, built by composing smaller functions. In "
+          link "https://github.com/swlaschin/DomainModelingMadeFunctional/blob/master/src/OrderTaking/PlaceOrder.Api.fs#L19" "the book’s order-taking example"
+          ", that’s "
+          code { "HttpRequest -> Async<HttpResponse>" }
+          ". Giraffe brings that style to ASP.NET Core with composable HTTP handlers."
+      }
+      paragraph
+          "With htmx or Datastar, that same server can return a whole page or just the HTML that changed. If someone filters a table, I can return the new rows from the server instead of maintaining a separate API, client-side state, and a React view just to display them. The app can still feel interactive. I just have fewer pieces to keep in sync."
+      p {
+          "I wanted the views to compose as nicely as the handlers. That’s why I built FSharp.ViewEngine. I now use it in production across many of the web apps I build for clients. "
+          link "https://github.com/meiermade/andymeier" "This blog"
+          "—including the article you’re reading—is built with it too."
       } ]
 
 let private sections =
-    [ ArticlePage.section
+    [ ArticlePage.section "overview" "Overview" overview
+      ArticlePage.section
           "lists-to-blocks"
           "From lists to computation expressions"
           [ p {
@@ -82,18 +100,19 @@ open type Html
 let postItem (title: string) =
     li { title }
 
-let recentPosts (titles: string list) = div {
-    _id "recent-posts"
-    h2 { "Recent posts" }
+let recentPosts (titles: string list) =
+    div {
+        _id "recent-posts"
+        h2 { "Recent posts" }
 
-    if List.isEmpty titles then
-        p { "No posts yet." }
-    else
-        ul {
-            for title in titles do
-                postItem title
-        }
-}
+        if List.isEmpty titles then
+            p { "No posts yet." }
+        else
+            ul {
+                for title in titles do
+                    postItem title
+            }
+    }
 
 let html = recentPosts [ "First post"; "Second post" ] |> Render.toString"""
             p {
@@ -113,7 +132,7 @@ let html = recentPosts [ "First post"; "Second post" ] |> Render.toString"""
           [ p {
                 "My early apps used htmx for requests that updated the page and Alpine.js for things I could handle in the browser, like showing or hiding part of a view. The first README has both in one example. I moved toward "
                 link "https://data-star.dev/" "Datastar"
-                " because I could use the same tool for server-driven HTML updates and local state. I still write the markup in F# and put the behavior on the elements it belongs to. The "
+                " because one library could handle both, and I could still keep the server in charge of what it rendered. I write the markup in F# and put the behavior on the elements it belongs to. The "
                 link "https://fve.meiermade.com/extensions/datastar" "Datastar helpers"
                 " use the same underscore convention as the HTML attributes."
             }
@@ -136,6 +155,18 @@ let html = recentPosts [ "First post"; "Second post" ] |> Render.toString"""
                 " handles this: give me a working component, then let me own the code. In September I switched to that model with the "
                 link "https://github.com/meiermade/FSharp.ViewEngine/commit/ee28d8e" "fve CLI"
                 ". It installs the components I choose, along with their dependencies, as F# and JavaScript source in the project. Tailwind can scan the installed files alongside the rest of the app. I can keep the defaults or change the markup, styling, or behavior where I use it. The tradeoff is that updates to edited files aren’t automatic; I can inspect the differences and decide what to take."
+            } ]
+      ArticlePage.section
+          "presentations"
+          "The same idea works for presentations"
+          [ paragraph
+                "I build a lot of client presentations, and I’ve found it easier to have an agent edit a deck as source code than ask it to manipulate PowerPoint or Google Slides. I can define a slide layout once as an F# function, then reuse it across the deck. The agent can change the content or add a slide without rebuilding the layout each time, and I can change the layout in one place."
+            p {
+                "A chart or a Mermaid diagram can live alongside the text, and I can open the result in a browser. The "
+                link "https://fve.meiermade.com/guides/presentations" "presentation guide"
+                " shows how to put a deck together, and the "
+                link "https://fve.meiermade.com/examples/presentation" "Geldos example deck"
+                " shows what that looks like."
             } ]
       ArticlePage.section
           "getting-started"
