@@ -8,7 +8,8 @@ let all: Article list =
       Posts.DevelopmentEnvironment.article
       Posts.Bpc157.article
       Posts.GeneratingRealisticImages.article
-      Posts.WhyImBuildingAthleneum.article ]
+      Posts.WhyImBuildingAthleneum.article
+      Posts.IntroducingFSharpViewEngine.article ]
     |> Article.sort NewestPublished
 
 let tryFind permalink =
