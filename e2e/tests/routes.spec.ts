@@ -442,7 +442,7 @@ test('article filter chips open from Add filter and support keyboard selection',
 
 test('article sort preserves search and filters without changing publication dates', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/articles?year=2026')
+  await page.goto('/articles?search=Athleneum&year=2026')
 
   const cards = page.getByRole('article')
   const titles = cards.getByRole('heading', { level: 2 })
@@ -454,7 +454,7 @@ test('article sort preserves search and filters without changing publication dat
   await expect(page.getByRole('option', { name: 'Published' })).toHaveAttribute('aria-selected', 'true')
   await sort.press('ArrowDown')
   await sort.press('Enter')
-  await expect(page).toHaveURL('/articles?year=2026&sort=updated')
+  await expect(page).toHaveURL('/articles?search=Athleneum&year=2026&sort=updated')
   await expect(sort).toHaveText('Updated')
   await expect(sort).toBeFocused()
   await expect(titles.first()).toHaveText('Why I’m building Athleneum')
