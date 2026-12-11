@@ -15,4 +15,3 @@ const getZone = (name: string) =>
 export const andymeierZone = config.stagingAccess
     ? { id: config.stagingAccess.zoneId }
     : getZone('andymeier.dev')
-export const andrewmeierZone = config.staging ? undefined : getZone('andrewmeier.dev')
