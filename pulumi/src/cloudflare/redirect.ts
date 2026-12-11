@@ -4,7 +4,7 @@ import { andrewmeierZone } from './zone'
 import * as config from '../config'
 
 // andrewmeier.dev -> andymeier.dev
-new cloudflare.Ruleset(`${config.identifier}-andrewmeier-redirect`, {
+export const legacyRedirectRuleset = new cloudflare.Ruleset(`${config.identifier}-andrewmeier-redirect`, {
     zoneId: andrewmeierZone.id,
     name: 'Redirect andrewmeier.dev to andymeier.dev',
     kind: 'zone',
@@ -25,4 +25,4 @@ new cloudflare.Ruleset(`${config.identifier}-andrewmeier-redirect`, {
             }
         }
     }]
-}, { provider })
+}, { provider, retainOnDelete: true })
