@@ -13,4 +13,3 @@ const getZone = (name: string) =>
     }, { provider })
 
 export const andymeierZone = getZone('andymeier.dev')
-export const andrewmeierZone = getZone('andrewmeier.dev')
