@@ -13,7 +13,8 @@ let articleCatalogTests =
 
               Expect.equal
                   permalinks
-                  [ "generating-realistic-images-with-blender-and-openai"
+                  [ "introducing-fsharp-viewengine"
+                    "generating-realistic-images-with-blender-and-openai"
                     "why-im-building-athleneum"
                     "bpc-157-elbow-research"
                     "personal-infrastructure"
