@@ -5,8 +5,8 @@ on:
     paths-ignore: ['**.md']
   workflow_dispatch:
     inputs:
-      staging_run_id:
-        description: Successful staging run ID whose reviewed Blog image will go live
+      image_digest:
+        description: sha256 digest from the staging deployment you reviewed
         required: true
         type: string
 
@@ -26,19 +26,9 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      actions: read
       id-token: write
-    outputs:
-      revision: ${{ steps.update.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select accepted staging image
-        if: github.event_name == 'workflow_dispatch'
-        id: candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
-        run: bash pulumi/blog-release.sh select
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
@@ -68,33 +58,27 @@ jobs:
           suppress-outputs: true
           config-map: |
             andymeier:revision:
-              value: '${{ steps.candidate.outputs.revision || github.sha }}'
-            andymeier:image:
-              value: '${{ steps.candidate.outputs.image }}'
-      - name: Verify the staging Access gate
+              value: '${{ github.sha }}'
+            andymeier:imageDigest:
+              value: ${{ toJSON(inputs.image_digest || '') }}
+      - name: Verify staging Access and report the deployed digest
         if: github.event_name == 'push'
         env:
           IMAGE: ${{ steps.update.outputs.imageDigest }}
-          REVISION: ${{ steps.update.outputs.revision }}
-        run: bash pulumi/blog-release.sh accept
-      - name: Record accepted staging image
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: staging-accepted-${{ github.run_attempt }}
-          path: .release/staging.json
-          if-no-files-found: error
-      - name: Verify the production image matches staging
+        run: |
+          response=$(curl --silent --show-error --max-time 15 --retry 3 --output /dev/null \
+            --write-out '%{http_code} %{redirect_url}' https://andymeier.net/)
+          if [[ ! "$response" =~ ^302\ https://[a-z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/andymeier\.net[?] ]]; then
+            printf 'Expected a Cloudflare Access login (HTTP %s)\n' "${response%% *}" >&2
+            exit 1
+          fi
+          printf '[Review the staging Blog](https://andymeier.net)\n\nImage digest for promotion: %s\n' "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the promoted digest
         if: github.event_name == 'workflow_dispatch'
         env:
           DEPLOYED_IMAGE: ${{ steps.update.outputs.imageDigest }}
-          DEPLOYED_REVISION: ${{ steps.update.outputs.revision }}
-          STAGING_IMAGE: ${{ steps.candidate.outputs.image }}
-          STAGING_REVISION: ${{ steps.candidate.outputs.revision }}
-        run: |
-          set -euo pipefail
-          test "$DEPLOYED_IMAGE" = "$STAGING_IMAGE"
-          test "$DEPLOYED_REVISION" = "$STAGING_REVISION"
+          REVIEWED_DIGEST: ${{ inputs.image_digest }}
+        run: test "${DEPLOYED_IMAGE##*@}" = "$REVIEWED_DIGEST"
 
   e2e:
     name: Verify public production
@@ -104,8 +88,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.deploy.outputs.revision }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.x

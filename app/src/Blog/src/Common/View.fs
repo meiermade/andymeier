@@ -278,7 +278,7 @@ module Analytics =
         }
 
 type Document =
-    static member primary (metadata:PageMetadata, page:HtmlElement, otelEndpoint:string option, privacyPolicy:App.Privacy.BrowserPolicy, ?selectedNav:string) =
+    static member primary (metadata:PageMetadata, page:HtmlElement, otelEndpoint:string option, privacyPolicy:App.Privacy.BrowserPolicy, ?selectedNav:string, ?telemetryEnvironment:string) =
         let selectedNav = defaultArg selectedNav ""
 
         html {
@@ -303,6 +303,7 @@ type Document =
                     match otelEndpoint with
                     | Some endpoint ->
                         _data ("otel-endpoint", endpoint)
+                        _data ("telemetry-environment", defaultArg telemetryEnvironment "production")
                         _data ("telemetry-src", Asset.fingerprinted "/js/telemetry.js")
                     | None -> ()
                 }

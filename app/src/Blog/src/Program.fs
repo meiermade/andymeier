@@ -16,13 +16,19 @@ open Serilog.Events
 open Serilog.Sinks.OpenTelemetry
 open StarFederation.Datastar.DependencyInjection
 open System
+open System.Collections.Generic
+
+let private configureResource (config:Config) (resource:ResourceBuilder) =
+    resource
+        .AddService(serviceName = config.appName)
+        .AddAttributes([ KeyValuePair("deployment.environment.name", box config.openTelemetry.environmentName) ])
+    |> ignore
 
 let configureTracerProvider (config: Config) =
     Sdk
         .CreateTracerProviderBuilder()
         .AddSource(config.appName)
-        .ConfigureResource(fun resourceBuilder ->
-            resourceBuilder.AddService(serviceName = config.appName) |> ignore)
+        .ConfigureResource(configureResource config)
         .AddAspNetCoreInstrumentation(fun opts ->
             opts.Filter <- fun ctx -> ctx.Request.Path.Value <> "/health"
             opts.EnrichWithHttpRequest <- fun activity _ -> Telemetry.removeUrlQuery activity)
@@ -35,8 +41,7 @@ let configureTracerProvider (config: Config) =
 let configureMeterProvider (config:Config) =
     Sdk
         .CreateMeterProviderBuilder()
-        .ConfigureResource(fun resourceBuilder ->
-            resourceBuilder.AddService(serviceName = config.appName) |> ignore)
+        .ConfigureResource(configureResource config)
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
@@ -58,7 +63,8 @@ let configureLogger (config: Config) =
             .WriteTo.OpenTelemetry(fun opts ->
                 opts.Endpoint <- config.openTelemetry.endpoint + "/v1/logs"
                 opts.Protocol <- OtlpProtocol.HttpProtobuf
-                opts.ResourceAttributes.Add("service.name", box config.appName))
+                opts.ResourceAttributes.Add("service.name", box config.appName)
+                opts.ResourceAttributes.Add("deployment.environment.name", box config.openTelemetry.environmentName))
             .CreateLogger()
 
     Log.Logger <- logger

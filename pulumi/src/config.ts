@@ -12,12 +12,12 @@ export const hostname = staging ? 'andymeier.net' : 'andymeier.dev'
 
 const blogConfig = new pulumi.Config('andymeier')
 export const revision = blogConfig.get('revision')
-export const promotedImage = blogConfig.get('image')
+export const promotedDigest = blogConfig.get('imageDigest')
 if (staging && (revision ? !/^[a-f0-9]{40}$/.test(revision) : !pulumi.runtime.isDryRun())) {
     throw new Error('Staging requires the source commit SHA')
 }
-if (!staging && !promotedImage && !pulumi.runtime.isDryRun()) {
-    throw new Error('Production requires an accepted staging image digest')
+if (!staging && (promotedDigest ? !/^sha256:[a-f0-9]{64}$/.test(promotedDigest) : !pulumi.runtime.isDryRun())) {
+    throw new Error('Production requires a sha256 digest from the reviewed staging release')
 }
 
 const rawDockerConfig = new pulumi.Config('docker')
@@ -52,5 +52,5 @@ const rawOpenTelemetryConfig = new pulumi.Config('openTelemetry')
 
 export const openTelemetryConfig = {
     endpoint: rawOpenTelemetryConfig.require('endpoint'),
-    publicEndpoint: staging ? undefined : rawOpenTelemetryConfig.require('publicEndpoint'),
+    publicEndpoint: rawOpenTelemetryConfig.require('publicEndpoint'),
 }
