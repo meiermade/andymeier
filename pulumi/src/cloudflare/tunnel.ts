@@ -8,15 +8,28 @@ export const andymeierTunnel = new cloudflare.ZeroTrustTunnelCloudflared(config.
     configSrc: 'cloudflare'
 }, { provider, deleteBeforeReplace: true })
 
-new cloudflare.ZeroTrustTunnelCloudflaredConfig(config.identifier, {
+const access = config.stagingAccess
+const stagingApp = access ? new cloudflare.ZeroTrustAccessApplication(config.identifier, {
+    accountId: config.cloudflareConfig.accountId,
+    name: 'Andy Meier Blog staging',
+    domain: config.hostname,
+    type: 'self_hosted',
+    allowedIdps: [access.identityProviderId],
+    policies: [{ id: access.policyId, precedence: 1 }],
+}, { provider }) : undefined
+
+export const tunnelConfig = new cloudflare.ZeroTrustTunnelCloudflaredConfig(config.identifier, {
     accountId: config.cloudflareConfig.accountId,
     tunnelId: andymeierTunnel.id,
     source: 'cloudflare',
     config: {
         ingresses: [
             {
-                hostname: 'andymeier.dev',
-                service: 'http://localhost:5000'
+                hostname: config.hostname,
+                service: 'http://localhost:5000',
+                ...(access && stagingApp ? { originRequest: {
+                    access: { required: true, audTags: [stagingApp.aud], teamName: access.teamName },
+                } } : {}),
             },
             {
                 service: 'http_status:404'

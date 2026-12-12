@@ -1,12 +1,12 @@
 FROM --platform=$BUILDPLATFORM node:24.11.1-alpine AS browser-builder
 
-WORKDIR /app/src/App
-COPY src/App/package.json src/App/package-lock.json ./
+WORKDIR /app/src/Blog
+COPY src/Blog/package.json src/Blog/package-lock.json ./
 RUN npm ci --ignore-scripts
-COPY src/App/Client Client
-COPY src/App/Components Components
-COPY src/App/src src
-COPY src/App/input.css src/App/tsconfig.json ./
+COPY src/Blog/Client Client
+COPY src/Blog/Components Components
+COPY src/Blog/src src
+COPY src/Blog/input.css src/Blog/tsconfig.json ./
 RUN npm run check \
     && npm test \
     && npm run build
@@ -25,7 +25,7 @@ RUN dotnet paket install && dotnet paket restore
 
 # copy projects and the single npm-built asset set
 COPY src src
-COPY --from=browser-builder /app/src/App/wwwroot/ src/App/wwwroot/
+COPY --from=browser-builder /app/src/Blog/wwwroot/ src/Blog/wwwroot/
 COPY fake.sh .
 RUN chmod +x ./fake.sh
 
@@ -36,6 +36,6 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS runner
 
 WORKDIR /app
 
-COPY --from=builder /app/src/App/out .
+COPY --from=builder /app/src/Blog/out .
 
-ENTRYPOINT ["dotnet", "App.dll"]
+ENTRYPOINT ["dotnet", "Blog.dll"]

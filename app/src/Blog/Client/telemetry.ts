@@ -147,6 +147,7 @@ function flushWhenHidden(): void {
 
 export async function enableTelemetry(options: {
   endpoint: string;
+  environment: string;
   includeWebVitals: boolean;
   initialAttribution: Attributes;
 }): Promise<void> {
@@ -158,7 +159,7 @@ export async function enableTelemetry(options: {
   initialization = (async () => {
     const resource = resourceFromAttributes({
       'service.name': 'andymeier-browser',
-      'deployment.environment.name': 'production',
+      'deployment.environment.name': options.environment,
     });
 
     loggerProvider = new LoggerProvider({

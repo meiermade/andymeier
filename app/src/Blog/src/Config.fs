@@ -14,11 +14,13 @@ module Env =
         | value -> value
 
 type OpenTelemetryConfig =
-    { endpoint:string }
+    { endpoint:string
+      environmentName:string }
 
 module OpenTelemetryConfig =
     let load () =
-        { endpoint = Env.variableOrDefault "OTEL_EXPORTER_OTLP_ENDPOINT" "http://localhost:4318" }
+        { endpoint = Env.variableOrDefault "OTEL_EXPORTER_OTLP_ENDPOINT" "http://localhost:4318"
+          environmentName = (Env.variableOrDefault "ASPNETCORE_ENVIRONMENT" "Production").ToLowerInvariant() }
 
 type ServerConfig =
     { url:string }

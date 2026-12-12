@@ -7,7 +7,7 @@ Personal website for Andy Meier built with F#, Giraffe, Datastar, and Tailwind C
 ## Structure
 
 - `app/` - F# web application
-  - `src/App/` - Main application and FSharp.ViewEngine article source
+  - `src/Blog/` - Blog application and FSharp.ViewEngine article source
   - `src/Build/` - FAKE build script
   - `src/Tests/` - Expecto tests
 - `pulumi/` - Infrastructure as code (Cloudflare and Kubernetes)
@@ -21,7 +21,7 @@ dotnet paket restore
 ./fake.sh Watch
 ```
 
-Articles are authored directly in `app/src/App/src/Articles/Posts` with FSharp.ViewEngine. `Watch` uses those source-controlled articles and requires no content-service credentials.
+Articles are authored directly in `app/src/Blog/src/Articles/Posts` with FSharp.ViewEngine. `Watch` uses those source-controlled articles and requires no content-service credentials.
 
 `Watch` serves the single review URL `http://127.0.0.1:5390` after `/health` succeeds. It neither starts Docker/Seq nor needs a trusted TLS certificate. It owns and replaces only a prior Andy Meier Watch process tree across worktrees, supervises Prism, telemetry, Tailwind and .NET together, and removes owned siblings on Ctrl-C, SIGTERM or unexpected child exit. Browser analytics is explicitly disabled for Watch; server observability remains configured independently.
 
@@ -37,7 +37,7 @@ Server logs, traces, and metrics use `OTEL_EXPORTER_OTLP_ENDPOINT` independently
 
 ## Publishing articles
 
-1. Add a post module under `app/src/App/src/Articles/Posts` and register it in `Articles/Catalog.fs`.
+1. Add a post module under `app/src/Blog/src/Articles/Posts` and register it in `Articles/Catalog.fs`.
 2. Upload article images to `gs://assets.meiermade.com/andymeier/articles/<permalink>/` using content-hashed filenames.
 3. Reference each image's `https://assets.meiermade.com/andymeier/...` URL from the post.
 

@@ -7,11 +7,10 @@ import { provider } from './provider'
 const registryUri = config.dockerConfig.registryUri
 const registryHost = registryUri.split('/')[0]
 
-// Keep the legacy production image when the Blog switches to staging-built digests.
-export const image = new dockerBuild.Image(config.identifier, {
-    tags: [
-        pulumi.interpolate`${registryUri}/${config.identifier}`
-    ],
+const repository = `${registryUri}/andymeier-blog`
+const image = config.staging ? new dockerBuild.Image(config.identifier, {
+    tags: [`${repository}:${config.revision ?? 'preview'}`],
+    buildOnPreview: false,
     context: {
         location: path.join(config.rootDir, 'app')
     },
@@ -24,6 +23,8 @@ export const image = new dockerBuild.Image(config.identifier, {
         username: 'oauth2accesstoken',
         password: config.dockerConfig.registryAccessToken,
     }],
-}, { provider, retainOnDelete: true })
+}, { provider, retainOnDelete: true }) : undefined
 
-export const imageRef = image.ref
+export const imageRef = image
+    ? pulumi.interpolate`${repository}@${image.digest}`
+    : `${repository}@${config.promotedDigest ?? `sha256:${'0'.repeat(64)}`}`

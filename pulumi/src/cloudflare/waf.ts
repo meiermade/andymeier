@@ -58,7 +58,7 @@ const expression = [
     `(${p} contains ".env.")`,
 ].join(' or ')
 
-new cloudflare.Ruleset(`${config.identifier}-waf`, {
+if (!config.staging) new cloudflare.Ruleset(`${config.identifier}-waf`, {
     zoneId: andymeierZone.id,
     name: 'Block vulnerability scanners',
     kind: 'zone',

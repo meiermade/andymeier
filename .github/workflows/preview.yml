@@ -11,18 +11,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.x
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
           cache: npm
           cache-dependency-path: |
-            app/src/App/package-lock.json
+            app/src/Blog/package-lock.json
             e2e/package-lock.json
       - name: Restore tools and dependencies
         working-directory: ./app
@@ -37,7 +37,7 @@ jobs:
         run: ./fake.sh TestE2E
       - name: Upload E2E diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: andymeier-preview-e2e
           path: |
@@ -56,13 +56,13 @@ jobs:
       id-token: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
       - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@v3
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
           install_components: gke-gcloud-auth-plugin
       - name: Install Packages
@@ -71,27 +71,28 @@ jobs:
       - name: TypeScript Check
         working-directory: ./pulumi
         run: npm run check
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          version: latest
-      - name: Expose GitHub Actions cache env
-        uses: actions/github-script@v9
-        with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env['ACTIONS_CACHE_URL'])
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env['ACTIONS_RUNTIME_TOKEN'])
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
       - name: Authenticate Pulumi
-        uses: pulumi/auth-actions@v2
+        uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
         with:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Preview
-        uses: pulumi/actions@v7
+      - name: Preview production
+        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d # v7.0.0
         with:
-          work-dir: ./pulumi
+          work-dir: pulumi
           command: preview
-          stack-name: prod
+          stack-name: meiermade/andymeier/prod
+          pulumi-version: 3.274.1
           diff: true
-          comment-on-pr: true
+      - name: Preview staging if bootstrapped
+        working-directory: pulumi
+        run: |
+          set -euo pipefail
+          stacks=$(pulumi stack ls --organization meiermade --fully-qualify-stack-names --json)
+          if jq -e 'any(.[]; .name == "meiermade/andymeier/dev")' <<< "$stacks" >/dev/null; then
+            pulumi preview --stack meiermade/andymeier/dev --diff --non-interactive
+          else
+            echo 'The staging stack will be created by its first deployment.'
+          fi

@@ -1,5 +1,5 @@
 import * as cloudflare from '@pulumi/cloudflare'
-import { tunnelHostname } from './tunnel'
+import { tunnelConfig, tunnelHostname } from './tunnel'
 import { provider } from './provider'
 import { andymeierZone } from './zone'
 import * as config from '../config'
@@ -11,4 +11,4 @@ export const andymeier = new cloudflare.DnsRecord(config.identifier, {
     content: tunnelHostname,
     proxied: true,
     ttl: 1
-}, { provider })
+}, { provider, dependsOn: config.staging ? tunnelConfig : undefined })

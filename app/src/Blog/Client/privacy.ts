@@ -6,6 +6,7 @@ interface TelemetryModule {
   disableTelemetry: () => Promise<void>;
   enableTelemetry: (options: {
     endpoint: string;
+    environment: string;
     includeWebVitals: boolean;
     initialAttribution: Attributes;
   }) => Promise<void>;
@@ -15,6 +16,7 @@ const sessionKey = 'opentelemetry-session-id';
 const attributionKey = 'opentelemetry-traffic-attribution';
 const script = document.getElementById('privacy-controls') as HTMLScriptElement | null;
 const endpoint = script?.dataset.otelEndpoint?.replace(/\/$/, '');
+const environment = script?.dataset.telemetryEnvironment ?? 'production';
 const telemetrySource = script?.dataset.telemetrySrc;
 const initialAttribution = trafficAttributes(window.location.href, document.referrer);
 
@@ -47,7 +49,7 @@ initializeConsent(policy, {
   enable: async () => {
     if (!endpoint || !telemetrySource) return;
     const telemetry = await loadTelemetry();
-    await telemetry.enableTelemetry({ endpoint, includeWebVitals, initialAttribution });
+    await telemetry.enableTelemetry({ endpoint, environment, includeWebVitals, initialAttribution });
   },
   disable: async () => {
     sessionStorage.removeItem(sessionKey);

@@ -1,0 +1,4 @@
+environment:
+  - andymeier/dev
+config:
+  pulumi:disable-default-providers: ['*']

@@ -226,7 +226,7 @@ let tests =
                       description = "Personal notes by Andy Meier."
                       title = "Andy Meier" }
                 let privacyPolicy = App.Privacy.resolve (Some "DE")
-                let doc = Document.primary(metadata, Page.primary (div { "Hello" }), Some "https://otel.meiermade.com", privacyPolicy, "nav-home")
+                let doc = Document.primary(metadata, Page.primary (div { "Hello" }), Some "https://otel.meiermade.com", privacyPolicy, "nav-home", telemetryEnvironment = "staging")
 
                 let html = Render.toHtmlDocString doc
 
@@ -252,6 +252,7 @@ let tests =
                 Expect.stringContains html "data-analytics-mode=\"opt-in\"" "Expected the server-owned regional policy"
                 Expect.stringContains html "data-telemetry-src=\"/js/telemetry.js\"" "Expected deferred telemetry asset metadata"
                 Expect.stringContains html "data-otel-endpoint=\"https://otel.meiermade.com\"" "Expected the public OTLP endpoint"
+                Expect.stringContains html "data-telemetry-environment=\"staging\"" "Staging browser events must not be labelled as production"
                 Expect.isFalse (html.Contains "window.loadOpenTelemetry") "Expected no global telemetry lifecycle API"
                 Expect.isFalse (html.Contains "snowplow") "Expected Snowplow to be removed"
                 Expect.isFalse (html.Contains "tailwindplus-elements") "Expected no Tailwind Elements runtime"
