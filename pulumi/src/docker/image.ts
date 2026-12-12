@@ -7,6 +7,7 @@ import { provider } from './provider'
 const registryUri = config.dockerConfig.registryUri
 const registryHost = registryUri.split('/')[0]
 
+// Keep the legacy production image when the Blog switches to staging-built digests.
 export const image = new dockerBuild.Image(config.identifier, {
     tags: [
         pulumi.interpolate`${registryUri}/${config.identifier}`
@@ -23,6 +24,6 @@ export const image = new dockerBuild.Image(config.identifier, {
         username: 'oauth2accesstoken',
         password: config.dockerConfig.registryAccessToken,
     }],
-}, { provider })
+}, { provider, retainOnDelete: true })
 
 export const imageRef = image.ref
