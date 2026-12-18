@@ -49,50 +49,7 @@ jobs:
     name: Preview
     if: github.event.pull_request.head.repo.full_name == github.repository
     needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24.x
-      - name: Setup gcloud
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-        with:
-          install_components: gke-gcloud-auth-plugin
-      - name: Install Packages
-        working-directory: ./pulumi
-        run: npm ci
-      - name: TypeScript Check
-        working-directory: ./pulumi
-        run: npm run check
-      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
-      - name: Authenticate Pulumi
-        uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
-        with:
-          organization: meiermade
-          requested-token-type: urn:pulumi:token-type:access_token:personal
-          scope: user:meiermade
-      - name: Preview production
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d # v7.0.0
-        with:
-          work-dir: pulumi
-          command: preview
-          stack-name: meiermade/andymeier/prod
-          pulumi-version: 3.274.1
-          diff: true
-      - name: Preview staging if bootstrapped
-        working-directory: pulumi
-        run: |
-          set -euo pipefail
-          stacks=$(pulumi stack ls --organization meiermade --fully-qualify-stack-names --json)
-          if jq -e 'any(.[]; .name == "meiermade/andymeier/dev")' <<< "$stacks" >/dev/null; then
-            pulumi preview --stack meiermade/andymeier/dev --diff --non-interactive
-          else
-            echo 'The staging stack will be created by its first deployment.'
-          fi
+    uses: ./.github/workflows/pulumi-preview.yml
