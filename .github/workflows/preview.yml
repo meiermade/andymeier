@@ -52,7 +52,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/pulumi-preview.yml
+    # OIDC trust requires the protected job, never the PR's copy.
+    uses: meiermade/andymeier/.github/workflows/pulumi-preview.yml@main
 
   # Main requires the exact check name Preview, not the reusable job's composite name.
   preview:
