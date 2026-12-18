@@ -4,7 +4,19 @@ import * as image from '../docker/image'
 import * as config from '../config'
 import * as tunnel from '../cloudflare/tunnel'
 
-const cloudflaredSecret = new k8s.core.v1.Secret('cloudflared', {
+// The new deployer cannot manage the legacy namespace. Keep its connector live
+// until public requests have been verified on the new workload.
+const legacy = !config.staging && config.k8sConfig.namespace === 'andymeier'
+const options = { provider, retainOnDelete: legacy }
+const target = config.staging ? 'andymeier-dev' : 'andymeier-prod'
+if (!legacy && config.k8sConfig.namespace !== target) {
+    throw new Error(`Expected Blog namespace ${target}`)
+}
+
+// Give the new resources distinct Pulumi identities, not in-place namespace replacements.
+const suffix = config.staging || legacy ? '' : '-prod'
+
+const cloudflaredSecret = new k8s.core.v1.Secret(`cloudflared${suffix}`, {
     metadata: {
         name: 'cloudflared',
         namespace: config.k8sConfig.namespace
@@ -13,7 +25,7 @@ const cloudflaredSecret = new k8s.core.v1.Secret('cloudflared', {
         TUNNEL_TOKEN: tunnel.tunnelToken,
         TUNNEL_METRICS: '0.0.0.0:2000'
     }
-}, { provider })
+}, options)
 
 const labels = { 'app.kubernetes.io/name': 'app' }
 
@@ -31,7 +43,28 @@ const containerSecurityContext: k8s.types.input.core.v1.SecurityContext = {
     }
 }
 
-const deployment = new k8s.apps.v1.Deployment('app', {
+const health = { path: '/health', port: 5000 }
+const app: k8s.types.input.core.v1.Container = {
+    name: 'app',
+    image: image.imageRef,
+    securityContext: containerSecurityContext,
+    imagePullPolicy: 'IfNotPresent',
+    env: [
+        { name: 'ASPNETCORE_ENVIRONMENT', value: config.staging ? 'Staging' : 'Production' },
+        { name: 'SERVER_URL', value: 'http://0.0.0.0:5000' },
+        { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.endpoint },
+        { name: 'ANALYTICS_ENABLED', value: 'true' },
+        { name: 'PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.publicEndpoint },
+    ],
+    resources: {
+        requests: { cpu: '25m', memory: '64Mi' },
+        limits: { cpu: '250m', memory: '256Mi' },
+    },
+    livenessProbe: { httpGet: health, initialDelaySeconds: 5 },
+    readinessProbe: { httpGet: health, initialDelaySeconds: 5 },
+}
+
+const deployment = new k8s.apps.v1.Deployment(`app${suffix}`, {
     metadata: {
         name: 'app',
         namespace: config.k8sConfig.namespace
@@ -43,38 +76,15 @@ const deployment = new k8s.apps.v1.Deployment('app', {
             metadata: { labels: labels },
             spec: {
                 securityContext: podSecurityContext,
+                // A connector can receive public traffic immediately, independently of Pod readiness.
+                // Start the Blog first and keep it running until cloudflared exits.
+                initContainers: legacy ? undefined : [{
+                    ...app,
+                    restartPolicy: 'Always',
+                    startupProbe: { httpGet: health, periodSeconds: 2, failureThreshold: 30 },
+                }],
                 containers: [
-                    {
-                        name: 'app',
-                        image: image.imageRef,
-                        securityContext: containerSecurityContext,
-                        imagePullPolicy: 'IfNotPresent',
-                        env: [
-                            { name: 'ASPNETCORE_ENVIRONMENT', value: config.staging ? 'Staging' : 'Production' },
-                            { name: 'SERVER_URL', value: 'http://0.0.0.0:5000' },
-                            { name: 'OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.endpoint },
-                            { name: 'ANALYTICS_ENABLED', value: 'true' },
-                            { name: 'PUBLIC_OTEL_EXPORTER_OTLP_ENDPOINT', value: config.openTelemetryConfig.publicEndpoint },
-                        ],
-                        resources: {
-                            requests: { cpu: '25m', memory: '64Mi' },
-                            limits: { cpu: '250m', memory: '256Mi' },
-                        },
-                        livenessProbe: {
-                            httpGet: {
-                                path: '/health',
-                                port: 5000
-                            },
-                            initialDelaySeconds: 5
-                        },
-                        readinessProbe: {
-                            httpGet: {
-                                path: '/health',
-                                port: 5000
-                            },
-                            initialDelaySeconds: 5
-                        }
-                    },
+                    ...(legacy ? [app] : []),
                     {
                         name: 'cloudflared',
                         image: `cloudflare/cloudflared:${config.cloudflareConfig.cloudflaredVersion}`,
@@ -89,6 +99,7 @@ const deployment = new k8s.apps.v1.Deployment('app', {
                             requests: { cpu: '10m', memory: '32Mi' },
                             limits: { cpu: '100m', memory: '128Mi' },
                         },
+                        readinessProbe: legacy ? undefined : { httpGet: { path: '/ready', port: 2000 } },
                         livenessProbe: {
                             httpGet: { path: '/ready', port: 2000 },
                             failureThreshold: 1,
@@ -100,9 +111,9 @@ const deployment = new k8s.apps.v1.Deployment('app', {
             }
         }
     }
-}, { provider, dependsOn: cloudflaredSecret })
+}, { ...options, dependsOn: cloudflaredSecret })
 
-new k8s.core.v1.Service('app', {
+new k8s.core.v1.Service(`app${suffix}`, {
     metadata: {
         name: 'app',
         namespace: config.k8sConfig.namespace
@@ -116,4 +127,4 @@ new k8s.core.v1.Service('app', {
             targetPort: 5000
         }]
     }
-}, { provider, dependsOn: deployment })
+}, { ...options, dependsOn: deployment })
