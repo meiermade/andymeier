@@ -45,11 +45,28 @@ jobs:
             e2e/test-results
             /tmp/andymeier-e2e
           if-no-files-found: ignore
-  preview:
-    name: Preview
+  pulumi:
+    name: Pulumi
     if: github.event.pull_request.head.repo.full_name == github.repository
     needs: test
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/pulumi-preview.yml
+
+  # Main requires the exact check name Preview, not the reusable job's composite name.
+  preview:
+    name: Preview
+    needs: [test, pulumi]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require successful tests and any eligible preview
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          PULUMI_RESULT: ${{ needs.pulumi.result }}
+        run: |
+          test "$TEST_RESULT" = success
+          test "$PULUMI_RESULT" = success || test "$PULUMI_RESULT" = skipped
