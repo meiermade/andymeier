@@ -4,17 +4,12 @@ import * as image from '../docker/image'
 import * as config from '../config'
 import * as tunnel from '../cloudflare/tunnel'
 
-// The new deployer cannot manage the legacy namespace. Keep its connector live
-// until public requests have been verified on the new workload.
-const legacy = !config.staging && config.k8sConfig.namespace === 'andymeier'
-const options = { provider, retainOnDelete: legacy }
 const target = config.staging ? 'andymeier-dev' : 'andymeier-prod'
-if (!legacy && config.k8sConfig.namespace !== target) {
+if (config.k8sConfig.namespace !== target) {
     throw new Error(`Expected Blog namespace ${target}`)
 }
 
-// Give the new resources distinct Pulumi identities, not in-place namespace replacements.
-const suffix = config.staging || legacy ? '' : '-prod'
+const suffix = config.staging ? '' : '-prod'
 
 const cloudflaredSecret = new k8s.core.v1.Secret(`cloudflared${suffix}`, {
     metadata: {
@@ -25,7 +20,7 @@ const cloudflaredSecret = new k8s.core.v1.Secret(`cloudflared${suffix}`, {
         TUNNEL_TOKEN: tunnel.tunnelToken,
         TUNNEL_METRICS: '0.0.0.0:2000'
     }
-}, options)
+}, { provider })
 
 const labels = { 'app.kubernetes.io/name': 'app' }
 
@@ -78,13 +73,12 @@ const deployment = new k8s.apps.v1.Deployment(`app${suffix}`, {
                 securityContext: podSecurityContext,
                 // A connector can receive public traffic immediately, independently of Pod readiness.
                 // Start the Blog first and keep it running until cloudflared exits.
-                initContainers: legacy ? undefined : [{
+                initContainers: [{
                     ...app,
                     restartPolicy: 'Always',
                     startupProbe: { httpGet: health, periodSeconds: 2, failureThreshold: 30 },
                 }],
                 containers: [
-                    ...(legacy ? [app] : []),
                     {
                         name: 'cloudflared',
                         image: `cloudflare/cloudflared:${config.cloudflareConfig.cloudflaredVersion}`,
@@ -99,7 +93,7 @@ const deployment = new k8s.apps.v1.Deployment(`app${suffix}`, {
                             requests: { cpu: '10m', memory: '32Mi' },
                             limits: { cpu: '100m', memory: '128Mi' },
                         },
-                        readinessProbe: legacy ? undefined : { httpGet: { path: '/ready', port: 2000 } },
+                        readinessProbe: { httpGet: { path: '/ready', port: 2000 } },
                         livenessProbe: {
                             httpGet: { path: '/ready', port: 2000 },
                             failureThreshold: 1,
@@ -111,7 +105,7 @@ const deployment = new k8s.apps.v1.Deployment(`app${suffix}`, {
             }
         }
     }
-}, { ...options, dependsOn: cloudflaredSecret })
+}, { provider, dependsOn: cloudflaredSecret })
 
 new k8s.core.v1.Service(`app${suffix}`, {
     metadata: {
@@ -127,4 +121,4 @@ new k8s.core.v1.Service(`app${suffix}`, {
             targetPort: 5000
         }]
     }
-}, { ...options, dependsOn: deployment })
+}, { provider, dependsOn: deployment })
