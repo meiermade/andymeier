@@ -1,6 +1,9 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Admin/Admin.fsproj" />
+    <Project Path="src/Application/Application.fsproj" />
     <Project Path="src/Blog/Blog.fsproj" />
+    <Project Path="src/Domain/Domain.fsproj" />
     <Project Path="src/Build/Build.fsproj" />
     <Project Path="src/Build.Tests/Build.Tests.fsproj" />
     <Project Path="src/Tests/Tests.fsproj" />

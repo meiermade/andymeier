@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="paket.references" />
+    <Compile Include="AdminTests.fs" />
     <Compile Include="ConfigTests.fs" />
     <Compile Include="PrivacyTests.fs" />
     <Compile Include="ConsentTests.fs" />
@@ -19,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Blog\Blog.fsproj" />
+    <ProjectReference Include="..\Admin\Admin.fsproj" />
   </ItemGroup>
   <Import Project="..\..\.paket\Paket.Restore.targets" />
 </Project>
