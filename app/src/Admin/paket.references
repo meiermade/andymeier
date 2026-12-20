@@ -1,0 +1,6 @@
+Giraffe
+FSharp.ViewEngine
+
+group Admin
+Microsoft.AspNetCore.Authentication.OpenIdConnect
+Microsoft.AspNetCore.Authentication.JwtBearer

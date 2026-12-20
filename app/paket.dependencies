@@ -18,6 +18,14 @@ nuget OpenTelemetry.Instrumentation.Http
 nuget OpenTelemetry.Exporter.OpenTelemetryProtocol
 nuget OpenTelemetry.Exporter.Console
 
+group Admin
+    source https://api.nuget.org/v3/index.json
+    storage: none
+    framework: net11.0
+    nuget Marten 10.4.0
+    nuget Microsoft.AspNetCore.Authentication.JwtBearer ~> 11.0.0
+    nuget Microsoft.AspNetCore.Authentication.OpenIdConnect ~> 11.0.0
+
 group Test
     source https://api.nuget.org/v3/index.json
     storage: none
