@@ -1,0 +1,33 @@
+name: Deploy production
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Reviewed staging release (run_id:attempt)
+        required: true
+        type: string
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require exact main ref before joining the production queue
+        run: |
+          test "$GITHUB_REPOSITORY" = meiermade/andymeier
+          test "$GITHUB_REF" = refs/heads/main
+
+  release:
+    needs: preflight
+    # Hold the queue across both deployment and the unprivileged public checks.
+    concurrency:
+      group: andymeier-delivery
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      release: ${{ inputs.release }}

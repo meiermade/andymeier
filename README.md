@@ -1,6 +1,6 @@
 # Andy Meier
 
-[![Deploy](https://github.com/meiermade/andymeier/actions/workflows/deploy.yml/badge.svg)](https://github.com/meiermade/andymeier/actions/workflows/deploy.yml)
+[![Deploy staging](https://github.com/meiermade/andymeier/actions/workflows/deploy-staging.yml/badge.svg)](https://github.com/meiermade/andymeier/actions/workflows/deploy-staging.yml)
 
 Personal website for Andy Meier built with F#, Giraffe, Datastar, and Tailwind CSS.
 
@@ -43,6 +43,12 @@ Server logs, traces, and metrics use `OTEL_EXPORTER_OTLP_ENDPOINT` independently
 
 Article assets are manually published and cached, so changing an image requires a new filename.
 
+## Delivery
+
+Every push to `main` builds and deploys the Blog to staging (`dev`). After the Access check passes, review [staging](https://andymeier.net) and copy `release` (`run_id:attempt`, e.g. `123:1`) from the successful staging summary. Run **Deploy production** from `main` with that value. The shared queue keeps staging stable while production checks the latest staging attempt, current main HEAD and ready Blog image. If any differ, fix forward and review staging again.
+
+Production (`prod`) promotes only the digest recorded by the successful staging attempt, without rebuilding. Its queue stays locked until the separate, unprivileged regional and browser checks finish. Retry failed checks on the original run.
+
 ## Testing
 
 ```bash
@@ -50,7 +56,7 @@ cd app
 ./fake.sh Test
 ```
 
-For a credential-free local Pulumi TypeScript check, run `cd pulumi && npm ci && npm run check` from the repository root. Pulumi previews run in CI, not locally.
+For a credential-free local Pulumi TypeScript check, run `cd pulumi && npm ci --ignore-scripts && npm run check` from the repository root. Pulumi previews run in CI, not locally.
 
 After deployment, `./fake.sh VerifyPublishedAnalytics --single-target` verifies real regional requests through [Check-Host's HTTP API](https://check-host.net/about/api), then runs the existing Firefox acceptance suite from a Cloudflare-confirmed U.S. runner. The regional check uses two German nodes and one U.S. node, validates their returned countries, and checks both policy endpoints: the intended mode must return 200 and the opposite mode must return 409.
 

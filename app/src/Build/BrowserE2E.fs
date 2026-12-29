@@ -30,7 +30,7 @@ let verifyPlaywrightImage packageVersion (image:string) =
         invalidOp $"Playwright image {image} does not match @playwright/test {packageVersion}."
 
 let npmInstallCommand e2eDirectory =
-    { BuildProcess.create "npm" [ "ci" ] with
+    { BuildProcess.create "npm" [ "ci"; "--ignore-scripts" ] with
         workingDirectory = e2eDirectory
         timeout = TimeSpan.FromMinutes 5. }
 
