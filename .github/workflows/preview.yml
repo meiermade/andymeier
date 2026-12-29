@@ -90,24 +90,14 @@ jobs:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Preview production
+      - name: Preview staging
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
         with:
           work-dir: pulumi
           command: preview
-          stack-name: meiermade/andymeier/prod
+          stack-name: meiermade/andymeier/dev
           pulumi-version: 3.274.1
           diff: true
-      - name: Preview staging if bootstrapped
-        working-directory: pulumi
-        run: |
-          set -euo pipefail
-          stacks=$(pulumi stack ls --organization meiermade --fully-qualify-stack-names --json)
-          if jq -e 'any(.[]; .name == "meiermade/andymeier/dev")' <<< "$stacks" >/dev/null; then
-            pulumi preview --stack meiermade/andymeier/dev --diff --non-interactive
-          else
-            echo 'The staging stack will be created by its first deployment.'
-          fi
 
   # The required check must report test failures even on untrusted PRs.
   preview:
