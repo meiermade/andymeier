@@ -45,7 +45,7 @@ Article assets are manually published and cached, so changing an image requires 
 
 ## Delivery
 
-Every push to `main` builds and deploys the Blog to staging (`dev`). After the Access check passes, review [staging](https://andymeier.net) and copy the run ID from the successful staging summary. Run **Deploy production** from `main` with that `staging_run_id`. If main advances, review the new staging deployment instead.
+Every push to `main` builds and deploys the Blog to staging (`dev`). After the Access check passes, review [staging](https://andymeier.net) and copy `release` (`run_id:attempt`, e.g. `123:1`) from the successful staging summary. Run **Deploy production** from `main` with that value. The shared queue keeps staging stable while production checks the latest staging attempt, current main HEAD and ready Blog image. If any differ, fix forward and review staging again.
 
 Production (`prod`) promotes only the digest recorded by the successful staging attempt, without rebuilding. Its queue stays locked until the separate, unprivileged regional and browser checks finish. Retry failed checks on the original run.
 

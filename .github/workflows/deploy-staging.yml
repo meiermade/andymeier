@@ -4,7 +4,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: andymeier-staging
+  group: andymeier-delivery
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -60,7 +61,7 @@ jobs:
           fi
           [[ "$IMAGE" =~ /andymeier-blog@sha256:[a-f0-9]{64}$ ]]
           printf '%s\n' "${IMAGE##*@}" > "$RUNNER_TEMP/digest.txt"
-          printf '[Review staging](https://andymeier.net)\n\nRun ID: %s\n\nDigest: %s\n' "$GITHUB_RUN_ID" "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
+          printf '[Review staging](https://andymeier.net)\n\nRelease %s:%s\n\nDigest: %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accepted-digest-${{ github.run_attempt }}

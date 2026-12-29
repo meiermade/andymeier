@@ -2,8 +2,8 @@ name: Deploy production
 on:
   workflow_dispatch:
     inputs:
-      staging_run_id:
-        description: Successful staging run ID reviewed for the current main commit
+      release:
+        description: Reviewed staging release (run_id:attempt)
         required: true
         type: string
 
@@ -21,7 +21,8 @@ jobs:
     needs: preflight
     # Hold the queue across both deployment and the unprivileged public checks.
     concurrency:
-      group: andymeier-production
+      group: andymeier-delivery
+      queue: max
       cancel-in-progress: false
     permissions:
       actions: read
@@ -29,4 +30,4 @@ jobs:
       id-token: write
     uses: ./.github/workflows/promote.yml
     with:
-      staging_run_id: ${{ inputs.staging_run_id }}
+      release: ${{ inputs.release }}

@@ -193,19 +193,34 @@ let browserE2ETests =
         test "promotion uses only a successful staging attempt at the current main revision" {
             let revision = String('a', 40)
             let digest = "sha256:" + String('b', 64)
-            let metadata = $$"""{"id":42,"run_attempt":2,"repository":{"full_name":"meiermade/andymeier"},"head_repository":{"full_name":"meiermade/andymeier"},"path":".github/workflows/deploy-staging.yml","event":"push","head_branch":"main","head_sha":"{{revision}}","status":"completed","conclusion":"success"}"""
-            let select run main receipt =
+            let metadata = $$"""{"id":42,"run_attempt":2,"run_started_at":"2026-12-29T01:00:00Z","repository":{"full_name":"meiermade/andymeier"},"head_repository":{"full_name":"meiermade/andymeier"},"path":".github/workflows/deploy-staging.yml","event":"push","head_branch":"main","head_sha":"{{revision}}","status":"completed","conclusion":"success"}"""
+            let mutable downloads = 0
+            let choose release liveDigest ready run main receipt =
                 let gh (command:BuildProcess.Command) : BuildProcess.Result =
                     let output =
                         match command.arguments with
-                        | [ "api"; "repos/meiermade/andymeier/actions/runs/42" ] -> run
+                        | [ "api"; "--paginate"; "--slurp"; "repos/meiermade/andymeier/actions/workflows/deploy-staging.yml/runs?per_page=100" ] ->
+                            $$"""[{"workflow_runs":[{{run}}]}]"""
+                        | [ "env"; "run"; "meiermade/andymeier/dev"; "--"; "kubectl"; "get"; "deployment"; "app"; "-n"; "andymeier-dev"; "-o"; "json" ] ->
+                            $$$"""{"metadata":{"generation":2},"spec":{"replicas":1,"template":{"spec":{"initContainers":[{"name":"app","image":"registry/andymeier-blog@{{{liveDigest}}}"}] } } },"status":{"observedGeneration":2,"replicas":1,"updatedReplicas":1,"readyReplicas":{{{ready}}},"availableReplicas":1}}"""
                         | [ "run"; "download"; "42"; "--repo"; "meiermade/andymeier"; "--name"; "accepted-digest-2"; "--dir"; dir ] ->
-                            File.WriteAllText(Path.Combine(dir, "digest.txt"), receipt + "\n")
+                            downloads <- downloads + 1
+                            if receipt <> "" then File.WriteAllText(Path.Combine(dir, "digest.txt"), receipt + "\n")
                             ""
                         | [ "api"; "repos/meiermade/andymeier/git/ref/heads/main"; "--jq"; ".object.sha" ] -> main
                         | args -> failtestf "Unexpected GitHub call: %A" args
                     { exitCode = 0; standardOutput = output; standardError = "" }
-                StagingAcceptance.select gh "42" revision
+                StagingAcceptance.select gh release revision
+            let select = choose "42:2" digest 1
+            for stale in [ "42"; "42:1"; "42:0"; "42:2\n" ] do
+                Expect.throws (fun () -> choose stale digest 1 metadata revision digest |> ignore) "unreviewed attempt"
+            let newer = metadata.Replace("42", "41").Replace("01:00", "02:00")
+            for other in [ newer; newer.Replace("completed", "queued"); newer.Replace("success", "failure"); metadata ] do
+                Expect.throws (fun () -> select (metadata + "," + other) revision digest |> ignore) "superseded or ambiguous"
+            Expect.equal downloads 0 "stale selections rejected before download"
+            Expect.throws (fun () -> choose "42:2" (digest.Replace('b', 'c')) 1 metadata revision digest |> ignore) "Blog drifted"
+            Expect.throws (fun () -> choose "42:2" digest 0 metadata revision digest |> ignore) "not ready"
+            Expect.throws (fun () -> select metadata revision "" |> ignore) "missing receipt"
             Expect.equal (select metadata revision digest) digest "exact reviewed digest"
             for expected, wrong in [ "success", "failure"; "main", "Main"; "push", "pull_request"; "deploy-staging", "preview"; revision, String('c', 40); "meiermade/andymeier", "other/andymeier" ] do
                 Expect.throws (fun () -> select (metadata.Replace(expected, wrong)) revision digest |> ignore) expected

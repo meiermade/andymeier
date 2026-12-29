@@ -2,7 +2,7 @@ name: Promote and verify the Blog
 on:
   workflow_call:
     inputs:
-      staging_run_id:
+      release:
         required: true
         type: string
 
@@ -37,18 +37,22 @@ jobs:
           dotnet tool restore
           dotnet paket restore
           dotnet restore src/Build/Build.fsproj
-      - name: Select the accepted staging digest
-        working-directory: app
-        id: accepted
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
-        run: ./fake.sh SelectStagingAcceptance --single-target
       - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
         with:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
+      - name: Install Pulumi CLI for scoped staging reads
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          pulumi-version: 3.274.1
+      - name: Verify reviewed release against live staging
+        working-directory: app
+        id: accepted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RELEASE: ${{ inputs.release }}
+        run: ./fake.sh SelectStagingAcceptance --single-target
       - name: Promote without rebuilding
         id: update
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
