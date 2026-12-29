@@ -190,9 +190,33 @@ let browserE2ETests =
                 "edge location"
         }
 
+        test "promotion uses only a successful staging attempt at the current main revision" {
+            let revision = String('a', 40)
+            let digest = "sha256:" + String('b', 64)
+            let metadata = $$"""{"id":42,"run_attempt":2,"repository":{"full_name":"meiermade/andymeier"},"head_repository":{"full_name":"meiermade/andymeier"},"path":".github/workflows/deploy-staging.yml","event":"push","head_branch":"main","head_sha":"{{revision}}","status":"completed","conclusion":"success"}"""
+            let select run main receipt =
+                let gh (command:BuildProcess.Command) : BuildProcess.Result =
+                    let output =
+                        match command.arguments with
+                        | [ "api"; "repos/meiermade/andymeier/actions/runs/42" ] -> run
+                        | [ "run"; "download"; "42"; "--repo"; "meiermade/andymeier"; "--name"; "accepted-digest-2"; "--dir"; dir ] ->
+                            File.WriteAllText(Path.Combine(dir, "digest.txt"), receipt + "\n")
+                            ""
+                        | [ "api"; "repos/meiermade/andymeier/git/ref/heads/main"; "--jq"; ".object.sha" ] -> main
+                        | args -> failtestf "Unexpected GitHub call: %A" args
+                    { exitCode = 0; standardOutput = output; standardError = "" }
+                StagingAcceptance.select gh "42" revision
+            Expect.equal (select metadata revision digest) digest "exact reviewed digest"
+            for expected, wrong in [ "success", "failure"; "main", "Main"; "push", "pull_request"; "deploy-staging", "preview"; revision, String('c', 40); "meiermade/andymeier", "other/andymeier" ] do
+                Expect.throws (fun () -> select (metadata.Replace(expected, wrong)) revision digest |> ignore) expected
+            Expect.throws (fun () -> select metadata (String('c', 40)) digest |> ignore) "main advanced"
+            for invalid in [ "latest"; digest + "\nextra=output"; digest.Replace('b', 'z') ] do
+                Expect.throws (fun () -> select metadata revision invalid |> ignore) "invalid digest"
+        }
+
         test "keeps browser and region orchestration out of workflows" {
             let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "../../.."))
-            let deploy = File.ReadAllText(Path.Combine(root, ".github/workflows/deploy.yml"))
+            let deploy = File.ReadAllText(Path.Combine(root, ".github/workflows/promote.yml"))
             let preview = File.ReadAllText(Path.Combine(root, ".github/workflows/preview.yml"))
 
             for workflow in [ deploy; preview ] do

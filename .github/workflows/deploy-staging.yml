@@ -1,0 +1,68 @@
+name: Deploy staging
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: andymeier-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'meiermade/andymeier'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - run: npm ci --ignore-scripts
+        working-directory: pulumi
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+      - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
+        with:
+          organization: meiermade
+          requested-token-type: urn:pulumi:token-type:access_token:personal
+          scope: user:meiermade
+      - name: Build and deploy staging
+        id: update
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          work-dir: pulumi
+          command: up
+          stack-name: meiermade/andymeier/dev
+          pulumi-version: 3.274.1
+          upsert: true
+          suppress-outputs: true
+          config-map: |
+            andymeier:revision:
+              value: '${{ github.sha }}'
+      - name: Verify staging Access and record the deployed digest
+        env:
+          IMAGE: ${{ steps.update.outputs.imageDigest }}
+        run: |
+          response=$(curl --silent --show-error --max-time 15 --retry 3 --output /dev/null \
+            --write-out '%{http_code} %{redirect_url}' https://andymeier.net/)
+          if [[ ! "$response" =~ ^302\ https://[a-z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/andymeier\.net[?] ]]; then
+            printf 'Expected a Cloudflare Access login (HTTP %s)\n' "${response%% *}" >&2
+            exit 1
+          fi
+          [[ "$IMAGE" =~ /andymeier-blog@sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "${IMAGE##*@}" > "$RUNNER_TEMP/digest.txt"
+          printf '[Review staging](https://andymeier.net)\n\nRun ID: %s\n\nDigest: %s\n' "$GITHUB_RUN_ID" "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accepted-digest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/digest.txt
+          if-no-files-found: error

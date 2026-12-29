@@ -1,101 +1,93 @@
-name: Deploy
+name: Promote and verify the Blog
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md']
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      image_digest:
-        description: sha256 digest from the staging deployment you reviewed
+      staging_run_id:
         required: true
         type: string
 
-concurrency:
-  group: andymeier-deploy
-  cancel-in-progress: false
-
-permissions:
-  contents: read
-
 jobs:
   deploy:
-    name: ${{ github.event_name == 'push' && 'Deploy staging' || 'Promote production' }}
-    if: github.ref == 'refs/heads/main' && github.repository == 'meiermade/andymeier'
-    environment: ${{ github.event_name == 'push' && 'staging' || 'production' }}
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
-          cache: npm
-          cache-dependency-path: pulumi/package-lock.json
+          package-manager-cache: false
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
           install_components: gke-gcloud-auth-plugin
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: pulumi
-      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
-        if: github.event_name == 'push'
+      - name: Restore build automation
+        working-directory: app
+        run: |
+          dotnet tool restore
+          dotnet paket restore
+          dotnet restore src/Build/Build.fsproj
+      - name: Select the accepted staging digest
+        working-directory: app
+        id: accepted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+        run: ./fake.sh SelectStagingAcceptance --single-target
       - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
         with:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Apply target stack
+      - name: Promote without rebuilding
         id: update
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d # v7.0.0
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
         with:
           work-dir: pulumi
           command: up
-          stack-name: ${{ github.event_name == 'push' && 'meiermade/andymeier/dev' || 'meiermade/andymeier/prod' }}
+          stack-name: meiermade/andymeier/prod
           pulumi-version: 3.274.1
-          upsert: ${{ github.event_name == 'push' }}
+          upsert: false
           suppress-outputs: true
           config-map: |
             andymeier:revision:
               value: '${{ github.sha }}'
             andymeier:imageDigest:
-              value: ${{ toJSON(inputs.image_digest || '') }}
-      - name: Verify staging Access and report the deployed digest
-        if: github.event_name == 'push'
-        env:
-          IMAGE: ${{ steps.update.outputs.imageDigest }}
-        run: |
-          response=$(curl --silent --show-error --max-time 15 --retry 3 --output /dev/null \
-            --write-out '%{http_code} %{redirect_url}' https://andymeier.net/)
-          if [[ ! "$response" =~ ^302\ https://[a-z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/andymeier\.net[?] ]]; then
-            printf 'Expected a Cloudflare Access login (HTTP %s)\n' "${response%% *}" >&2
-            exit 1
-          fi
-          printf '[Review the staging Blog](https://andymeier.net)\n\nImage digest for promotion: %s\n' "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
+              value: '${{ steps.accepted.outputs.digest }}'
       - name: Verify the promoted digest
-        if: github.event_name == 'workflow_dispatch'
         env:
           DEPLOYED_IMAGE: ${{ steps.update.outputs.imageDigest }}
-          REVIEWED_DIGEST: ${{ inputs.image_digest }}
+          REVIEWED_DIGEST: ${{ steps.accepted.outputs.digest }}
         run: test "${DEPLOYED_IMAGE##*@}" = "$REVIEWED_DIGEST"
 
   e2e:
     name: Verify public production
-    if: github.event_name == 'workflow_dispatch'
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.x
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
+          package-manager-cache: false
       - name: Restore build automation
         working-directory: app
         run: |
