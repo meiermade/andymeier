@@ -195,13 +195,16 @@ let browserE2ETests =
             let digest = "sha256:" + String('b', 64)
             let metadata = $$"""{"id":42,"run_attempt":2,"run_started_at":"2026-12-29T01:00:00Z","repository":{"full_name":"meiermade/andymeier"},"head_repository":{"full_name":"meiermade/andymeier"},"path":".github/workflows/deploy-staging.yml","event":"push","head_branch":"main","head_sha":"{{revision}}","status":"completed","conclusion":"success"}"""
             let mutable downloads = 0
+            let mutable queueRerun = false
             let choose release liveDigest ready run main receipt =
+                let mutable history = run
                 let gh (command:BuildProcess.Command) : BuildProcess.Result =
                     let output =
                         match command.arguments with
                         | [ "api"; "--paginate"; "--slurp"; "repos/meiermade/andymeier/actions/workflows/deploy-staging.yml/runs?per_page=100" ] ->
-                            $$"""[{"workflow_runs":[{{run}}]}]"""
+                            $$"""[{"workflow_runs":[{{history}}]}]"""
                         | [ "env"; "run"; "meiermade/andymeier/dev"; "--"; "kubectl"; "get"; "deployment"; "app"; "-n"; "andymeier-dev"; "-o"; "json" ] ->
+                            if queueRerun then history <- metadata.Replace("completed", "queued").Replace("\"run_attempt\":2", "\"run_attempt\":3")
                             $$$"""{"metadata":{"generation":2},"spec":{"replicas":1,"template":{"spec":{"initContainers":[{"name":"app","image":"registry/andymeier-blog@{{{liveDigest}}}"}] } } },"status":{"observedGeneration":2,"replicas":1,"updatedReplicas":1,"readyReplicas":{{{ready}}},"availableReplicas":1}}"""
                         | [ "run"; "download"; "42"; "--repo"; "meiermade/andymeier"; "--name"; "accepted-digest-2"; "--dir"; dir ] ->
                             downloads <- downloads + 1
@@ -227,11 +230,13 @@ let browserE2ETests =
             Expect.throws (fun () -> select metadata (String('c', 40)) digest |> ignore) "main advanced"
             for invalid in [ "latest"; digest + "\nextra=output"; digest.Replace('b', 'z') ] do
                 Expect.throws (fun () -> select metadata revision invalid |> ignore) "invalid digest"
+            queueRerun <- true
+            Expect.throws (fun () -> select metadata revision digest |> ignore) "same-SHA rerun queued during live Blog check"
         }
 
         test "keeps browser and region orchestration out of workflows" {
             let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "../../.."))
-            let deploy = File.ReadAllText(Path.Combine(root, ".github/workflows/promote.yml"))
+            let deploy = File.ReadAllText(Path.Combine(root, ".github/workflows/deploy-production.yml"))
             let preview = File.ReadAllText(Path.Combine(root, ".github/workflows/preview.yml"))
 
             for workflow in [ deploy; preview ] do

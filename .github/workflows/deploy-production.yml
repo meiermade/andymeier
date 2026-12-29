@@ -7,27 +7,124 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: andymeier-delivery
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   preflight:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Require exact main ref before joining the production queue
+      - name: Require exact main ref before deployment
         run: |
           test "$GITHUB_REPOSITORY" = meiermade/andymeier
           test "$GITHUB_REF" = refs/heads/main
 
-  release:
+  deploy:
     needs: preflight
-    # Hold the queue across both deployment and the unprivileged public checks.
-    concurrency:
-      group: andymeier-delivery
-      queue: max
-      cancel-in-progress: false
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: read
       id-token: write
-    uses: ./.github/workflows/promote.yml
-    with:
-      release: ${{ inputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - run: npm ci --ignore-scripts
+        working-directory: pulumi
+      - name: Restore build automation
+        working-directory: app
+        run: |
+          dotnet tool restore
+          dotnet paket restore
+          dotnet restore src/Build/Build.fsproj
+      - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
+        with:
+          organization: meiermade
+          requested-token-type: urn:pulumi:token-type:access_token:personal
+          scope: user:meiermade
+      - name: Install Pulumi CLI for scoped staging reads
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          pulumi-version: 3.274.1
+      - name: Verify reviewed release against live staging
+        working-directory: app
+        id: accepted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RELEASE: ${{ inputs.release }}
+        run: ./fake.sh SelectStagingAcceptance --single-target
+      - name: Promote without rebuilding
+        id: update
+        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          work-dir: pulumi
+          command: up
+          stack-name: meiermade/andymeier/prod
+          pulumi-version: 3.274.1
+          upsert: false
+          suppress-outputs: true
+          config-map: |
+            andymeier:revision:
+              value: '${{ github.sha }}'
+            andymeier:imageDigest:
+              value: '${{ steps.accepted.outputs.digest }}'
+      - name: Verify the promoted digest
+        env:
+          DEPLOYED_IMAGE: ${{ steps.update.outputs.imageDigest }}
+          REVIEWED_DIGEST: ${{ steps.accepted.outputs.digest }}
+        run: test "${DEPLOYED_IMAGE##*@}" = "$REVIEWED_DIGEST"
+
+  e2e:
+    name: Verify public production
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+      - name: Restore build automation
+        working-directory: app
+        run: |
+          dotnet tool restore
+          dotnet paket restore
+          dotnet restore src/Build/Build.fsproj
+      - name: Verify published regional analytics
+        working-directory: app
+        env:
+          SITE_E2E_BASE_URL: https://andymeier.dev
+        run: ./fake.sh VerifyPublishedAnalytics --single-target
+      - name: Upload E2E diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: andymeier-deploy-e2e
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore

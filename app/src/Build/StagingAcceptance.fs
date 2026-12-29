@@ -18,6 +18,8 @@ let select run release revision =
         if not (image.EndsWith("/andymeier-blog@" + digest, System.StringComparison.Ordinal)) then
             invalidOp "Staging Blog image differs from the reviewed release."
         ReviewedRelease.checkMain run repo revision
+        // A same-commit rerun can queue while we read the deployment.
+        ReviewedRelease.latest run repo release revision |> ignore
         digest
     finally
         scratch.Delete(true)
