@@ -4,9 +4,6 @@ open System
 open System.Globalization
 open System.Text.Json
 open Microsoft.AspNetCore.Antiforgery
-open Microsoft.AspNetCore.Authentication
-open Microsoft.AspNetCore.Authentication.JwtBearer
-open Microsoft.AspNetCore.Authentication.OpenIdConnect
 open Microsoft.AspNetCore.Http
 open Giraffe
 open AndyMeier.Application.PeptideLog
@@ -80,7 +77,7 @@ let private formDetails (get: string -> string) : Details =
 let private ui (service: Service) : HttpHandler =
     let render heading content : HttpHandler = fun next ctx ->
         let token = ctx.GetService<IAntiforgery>().GetAndStoreTokens(ctx).RequestToken
-        htmlString (View.page token heading (content token)) next ctx
+        htmlString (View.page heading (content token)) next ctx
     let editor id values error = render "Peptide log" (fun token -> View.editor token id values error)
     let index : HttpHandler = fun next ctx -> task {
         let! result = service.List { Role = Admin } ctx.RequestAborted
@@ -115,10 +112,6 @@ let private ui (service: Service) : HttpHandler =
         | Error e -> return! fail e next ctx
         | Ok _ -> return! back next ctx
     }
-    let logout : HttpHandler = fun next ctx -> task {
-        do! ctx.SignOutAsync()
-        return! text "Signed out." next ctx
-    }
     let csrf : HttpHandler = fun next ctx -> task {
         let! valid = ctx.GetService<IAntiforgery>().IsRequestValidAsync(ctx)
         if valid then return! next ctx else return! fail Forbidden next ctx
@@ -131,7 +124,6 @@ let private ui (service: Service) : HttpHandler =
             routef "/peptide-log/%O" edit
         ]
         POST >=> csrf >=> choose [
-            route "/sign-out" >=> logout
             route "/peptide-log" >=> save None
             routef "/peptide-log/%O" (Some >> save)
             routef "/peptide-log/%O/delete" remove
@@ -139,16 +131,15 @@ let private ui (service: Service) : HttpHandler =
     ]
 
 let routes (config: Access.Config) service : HttpHandler = fun next ctx -> task {
-    if ctx.Request.Host.Value = config.ApiHost then
-        let! auth = ctx.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme)
-        if not auth.Succeeded then return! (setStatusCode 401 >=> text "Unauthorized") next ctx
-        else
-            match Access.apiRole config auth.Principal with
-            | Some role -> return! api service role next ctx
-            | None -> return! fail Forbidden next ctx
-    elif ctx.Request.Host.Value <> config.AdminHost then return! fail NotFound next ctx
-    elif ctx.User.Identity.IsAuthenticated && Access.isOwner ctx.User then return! ui service next ctx
-    else
-        do! ctx.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme)
-        return Some ctx
+    let isApi = ctx.Request.Host.Value = config.ApiHost
+    match! Access.authenticate config isApi ctx with
+    | Access.Unauthenticated -> return! (setStatusCode 401 >=> text "Unauthorized") next ctx
+    | Access.Denied -> return! fail Forbidden next ctx
+    | Access.Granted role when isApi ->
+        let origin = ctx.Request.Headers.Origin
+        if not (HttpMethods.IsGet ctx.Request.Method) && origin.Count > 0 && origin.ToString() <> $"{ctx.Request.Scheme}://{config.ApiHost}" then
+            return! fail Forbidden next ctx
+        else return! api service role next ctx
+    | Access.Granted Admin -> return! ui service next ctx
+    | Access.Granted Reader -> return! fail Forbidden next ctx
 }

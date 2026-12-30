@@ -88,8 +88,10 @@ let playwrightImage () =
     BrowserE2E.verifyPlaywrightImage packageVersion image
     image
 
-Target.create "Watch" <| fun _ ->
-    LocalWatch.run Trace.trace appDir
+for target in [ "Watch"; "WatchBlog" ] do
+    Target.create target <| fun _ -> LocalWatch.run Trace.trace appDir
+
+Target.create "WatchAdmin" <| fun _ -> LocalWatch.runAdmin Trace.trace rootDir
 
 Target.create "BuildBrowser" <| fun _ ->
     if not (Environment.GetEnvironmentVariable("SKIP_BROWSER_BUILD") = "true") then

@@ -11,7 +11,7 @@ let private number (n: decimal) = n.ToString(culture)
 let path id = $"/peptide-log/{id}"
 let private csrf token = input { _type "hidden"; _name "__RequestVerificationToken"; _value token }
 
-let page token heading (content: HtmlElement) =
+let page heading (content: HtmlElement) =
     html {
         _lang "en"
         head {
@@ -23,10 +23,7 @@ let page token heading (content: HtmlElement) =
         body {
             header {
                 a { _href "/peptide-log"; "Personal data / Peptide log" }
-                form {
-                    _action "/sign-out"; _method "post"; csrf token
-                    button { _type "submit"; _class "secondary"; "Sign out" }
-                }
+                a { _href "/cdn-cgi/access/logout"; _class "button secondary"; "Sign out" }
             }
             main { content }
         }

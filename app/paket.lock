@@ -285,8 +285,6 @@ NUGET
       Weasel.Storage (>= 10.2)
     Microsoft.AspNetCore.Authentication.JwtBearer (11.0.1)
       Microsoft.IdentityModel.Protocols.OpenIdConnect (>= 8.19.2)
-    Microsoft.AspNetCore.Authentication.OpenIdConnect (11.0.1)
-      Microsoft.IdentityModel.Protocols.OpenIdConnect (>= 8.19.2)
     Microsoft.Bcl.Cryptography (11.0.1)
     Microsoft.Bcl.TimeProvider (11.0.1)
     Microsoft.Extensions.Configuration (11.0.1)

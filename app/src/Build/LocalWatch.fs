@@ -74,21 +74,21 @@ let stopExistingWatcher trace watcherName =
     | None -> ()
     File.Delete(watcherPidFile watcherName)
 
-let waitForPortAvailable watcherName (timeout:TimeSpan) (token:CancellationToken) =
+let waitForPortAvailable watcherName (port: int) (timeout:TimeSpan) (token:CancellationToken) =
     let elapsed = Stopwatch.StartNew()
     let rec wait () =
         token.ThrowIfCancellationRequested()
         try
-            use listener = new TcpListener(IPAddress.Loopback, defaultPort)
+            use listener = new TcpListener(IPAddress.Loopback, port)
             listener.Start()
         with :? SocketException ->
             if elapsed.Elapsed >= timeout then
-                invalidOp $"{watcherName} cannot start because {defaultUrl} is already in use. Stop its owner, then retry."
+                invalidOp $"{watcherName} cannot start because 127.0.0.1:{port} is already in use. Stop its owner, then retry."
             token.WaitHandle.WaitOne(100) |> ignore
             wait ()
     wait ()
 
-let runExclusiveWatcher trace watcherName run =
+let runExclusiveWatcher trace watcherName ports run =
     use cancellation = new CancellationTokenSource()
     let cancelHandler = ConsoleCancelEventHandler(fun _ event -> event.Cancel <- true; cancellation.Cancel())
     Console.CancelKeyPress.AddHandler cancelHandler
@@ -100,7 +100,8 @@ let runExclusiveWatcher trace watcherName run =
         else PosixSignalRegistration.Create(PosixSignal.SIGINT, fun context -> context.Cancel <- true; cancellation.Cancel())
     try
         stopExistingWatcher trace watcherName
-        waitForPortAvailable watcherName (TimeSpan.FromSeconds 5.) cancellation.Token
+        for port in ports do
+            waitForPortAvailable watcherName port (TimeSpan.FromSeconds 5.) cancellation.Token
         use current = Process.GetCurrentProcess()
         let ownership = processOwnership current
         File.WriteAllText(watcherPidFile watcherName, formatOwnership ownership)
@@ -192,7 +193,7 @@ let run trace workDir =
         "ASPNETCORE_ENVIRONMENT", "Development"
         "DOTNET_USE_POLLING_FILE_WATCHER", "1"
         "SERVER_URL", serverUrl ]
-    runExclusiveWatcher trace "watch" (fun token ->
+    runExclusiveWatcher trace "watch" [defaultPort] (fun token ->
         runPreparation token (processDefinition workDir "dotnet" [ "restore" ] Map.empty)
         runPreparation token (processDefinition workDir "npm" [ "ci"; "--ignore-scripts" ] Map.empty)
         runForegroundProcesses token [
@@ -205,3 +206,26 @@ let run trace workDir =
             waitForHealth client serverUrl (TimeSpan.FromSeconds 60.) readyToken
             readyToken.ThrowIfCancellationRequested()
             trace $"Andy Meier is ready at {serverUrl}"))
+
+let runAdmin trace rootDir =
+    let workDir = Path.Combine(rootDir, "src", "Admin")
+    let compose args = processDefinition rootDir "docker" ([ "compose"; "-p"; "andymeier-watch" ] @ args) Map.empty
+    let environment = Map [
+        "ASPNETCORE_ENVIRONMENT", "Development"
+        "DOTNET_ENVIRONMENT", "Development"
+        "DOTNET_USE_POLLING_FILE_WATCHER", "1"
+        "ADMIN_DATABASE", "Host=127.0.0.1;Port=55391;Database=personal_data;Username=postgres;Password=local-watch-only" ]
+    runExclusiveWatcher trace "watch-admin" [5391; 5392; 5393] (fun token ->
+        runPreparation token (processDefinition workDir "dotnet" [ "restore" ] Map.empty)
+        runPreparation token (compose [ "up"; "-d"; "--wait"; "admin-db" ])
+        try
+            runForegroundProcesses token [
+                "Local Access", processDefinition rootDir "node" [ "src/Build/mock-access.mjs" ] Map.empty
+                "Admin", processDefinition workDir "dotnet" dotnetArguments environment
+            ] (fun ready ->
+                use client = new HttpClient(Timeout = TimeSpan.FromSeconds 1.)
+                waitForHealth client "http://127.0.0.1:5393" (TimeSpan.FromSeconds 60.) ready
+                trace "Admin: http://127.0.0.1:5391/peptide-log"
+                trace "API: http://127.0.0.1:5392/peptide-log (switch identities at /__access)")
+        finally
+            runPreparation CancellationToken.None (compose [ "stop"; "admin-db" ]))
