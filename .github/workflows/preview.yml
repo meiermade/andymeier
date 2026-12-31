@@ -1,16 +1,46 @@
 name: Preview
 on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Stack to preview
+        required: true
+        type: choice
+        options: [staging, production]
   pull_request:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: andymeier-preview-${{ github.event.pull_request.number }}
+  group: andymeier-preview-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      stack: ${{ steps.target.outputs.stack }}
+    steps:
+      - id: target
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo 'stack=dev' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REPOSITORY" = meiermade/andymeier
+          test "$GITHUB_REF" = refs/heads/main
+          case "$TARGET" in
+            staging) echo 'stack=dev' >> "$GITHUB_OUTPUT" ;;
+            production) echo 'stack=prod' >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
   test:
+    needs: preflight
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,12 +83,14 @@ jobs:
 
   pulumi:
     name: Pulumi preview
-    needs: test
+    needs: [preflight, test]
     if: >-
-      !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]' &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' &&
+        !github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -90,12 +122,13 @@ jobs:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Preview staging
+      - name: Preview ${{ needs.preflight.outputs.stack }}
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
         with:
           work-dir: pulumi
           command: preview
-          stack-name: meiermade/andymeier/dev
+          stack-name: meiermade/andymeier/${{ needs.preflight.outputs.stack }}
+          upsert: false
           pulumi-version: 3.274.1
           diff: true
 

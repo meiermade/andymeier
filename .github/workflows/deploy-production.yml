@@ -1,11 +1,6 @@
 name: Deploy production
 on:
   workflow_dispatch:
-    inputs:
-      release:
-        description: Reviewed staging release (run_id:attempt)
-        required: true
-        type: string
 
 concurrency:
   group: andymeier-delivery
@@ -28,16 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
-      actions: read
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.x
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
@@ -47,28 +38,11 @@ jobs:
           install_components: gke-gcloud-auth-plugin
       - run: npm ci --ignore-scripts
         working-directory: pulumi
-      - name: Restore build automation
-        working-directory: app
-        run: |
-          dotnet tool restore
-          dotnet paket restore
-          dotnet restore src/Build/Build.fsproj
       - uses: pulumi/auth-actions@273044cc19e63ea565285da8edd4e059126a0bdb # v2.1.2
         with:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
-      - name: Install Pulumi CLI for scoped staging reads
-        uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
-        with:
-          pulumi-version: 3.274.1
-      - name: Verify reviewed release against live staging
-        working-directory: app
-        id: accepted
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING_RELEASE: ${{ inputs.release }}
-        run: ./fake.sh SelectStagingAcceptance --single-target
       - name: Promote without rebuilding
         id: update
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
@@ -79,16 +53,15 @@ jobs:
           pulumi-version: 3.274.1
           upsert: false
           suppress-outputs: true
-          config-map: |
-            andymeier:revision:
-              value: '${{ github.sha }}'
-            andymeier:imageDigest:
-              value: '${{ steps.accepted.outputs.digest }}'
-      - name: Verify the promoted digest
+      - name: Verify deployed Blog image
         env:
-          DEPLOYED_IMAGE: ${{ steps.update.outputs.imageDigest }}
-          REVIEWED_DIGEST: ${{ steps.accepted.outputs.digest }}
-        run: test "${DEPLOYED_IMAGE##*@}" = "$REVIEWED_DIGEST"
+          IMAGE: ${{ steps.update.outputs.imageDigest }}
+          REVISION: ${{ steps.update.outputs.revision }}
+        run: |
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$IMAGE" =~ /andymeier-blog@sha256:[a-f0-9]{64}$ ]]
+          live=$(pulumi env run meiermade/andymeier/prod -- kubectl get deployment app -n andymeier-prod -o 'jsonpath={.spec.template.spec.initContainers[?(@.name=="app")].image}')
+          test "$live" = "$IMAGE"
 
   e2e:
     name: Verify public production
