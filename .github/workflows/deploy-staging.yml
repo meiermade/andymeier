@@ -52,7 +52,9 @@ jobs:
       - name: Verify staging Access and record the deployed digest
         env:
           IMAGE: ${{ steps.update.outputs.imageDigest }}
+          REVISION: ${{ steps.update.outputs.revision }}
         run: |
+          test "$REVISION" = "$GITHUB_SHA"
           response=$(curl --silent --show-error --max-time 15 --retry 3 --output /dev/null \
             --write-out '%{http_code} %{redirect_url}' https://andymeier.net/)
           if [[ ! "$response" =~ ^302\ https://[a-z0-9-]+\.cloudflareaccess\.com/cdn-cgi/access/login/andymeier\.net[?] ]]; then
