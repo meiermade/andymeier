@@ -43,7 +43,15 @@ jobs:
           organization: meiermade
           requested-token-type: urn:pulumi:token-type:access_token:personal
           scope: user:meiermade
+      - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
+        with:
+          pulumi-version: 3.274.1
+      - name: Verify ready staging Blog against production ESC
+        id: staging
+        run: node .github/check-staging.mjs >> "$GITHUB_OUTPUT"
       - name: Promote without rebuilding
+        env:
+          CHECKED_RELEASE: ${{ toJSON(steps.staging.outputs) }}
         id: update
         uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7.2.0
         with:
@@ -58,8 +66,8 @@ jobs:
           IMAGE: ${{ steps.update.outputs.imageDigest }}
           REVISION: ${{ steps.update.outputs.revision }}
         run: |
-          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$IMAGE" =~ /andymeier-blog@sha256:[a-f0-9]{64}$ ]]
+          test "$REVISION" = '${{ steps.staging.outputs.revision }}'
+          test "$IMAGE" = '${{ steps.staging.outputs.image }}'
           live=$(pulumi env run meiermade/andymeier/prod -- kubectl get deployment app -n andymeier-prod -o 'jsonpath={.spec.template.spec.initContainers[?(@.name=="app")].image}')
           test "$live" = "$IMAGE"
 

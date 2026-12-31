@@ -25,6 +25,10 @@ export const dockerConfig = {
 
 export const promotedImage = staging ? undefined : blogConfig.require('image')
 if (promotedImage !== undefined) {
+    if (!pulumi.runtime.isDryRun()) {
+        const checked = JSON.parse(process.env.CHECKED_RELEASE ?? '{}')
+        if (checked.revision !== revision || checked.image !== promotedImage) throw new Error('Staging release changed after verification')
+    }
     const prefix = `${dockerConfig.registryUri}/andymeier-blog@sha256:`
     if (!promotedImage.startsWith(prefix) || !/^(?!0+$)[a-f0-9]{64}$/.test(promotedImage.slice(prefix.length))) {
         throw new Error('Production requires an immutable Blog image from the configured registry')
