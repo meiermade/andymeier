@@ -7,8 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Process.fs" />
-    <Compile Include="ReviewedRelease.fs" />
-    <Compile Include="StagingAcceptance.fs" />
     <Compile Include="LocalWatch.fs" />
     <Compile Include="RegionalAnalytics.fs" />
     <Compile Include="BrowserE2E.fs" />

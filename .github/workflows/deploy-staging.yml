@@ -1,5 +1,6 @@
 name: Deploy staging
 on:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -9,7 +10,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require protected main
+        run: |
+          test "$GITHUB_REPOSITORY" = meiermade/andymeier
+          test "$GITHUB_REF" = refs/heads/main
   deploy:
+    needs: preflight
     if: github.repository == 'meiermade/andymeier'
     environment: staging
     runs-on: ubuntu-latest
@@ -62,10 +72,4 @@ jobs:
             exit 1
           fi
           [[ "$IMAGE" =~ /andymeier-blog@sha256:[a-f0-9]{64}$ ]]
-          printf '%s\n' "${IMAGE##*@}" > "$RUNNER_TEMP/digest.txt"
-          printf '[Review staging](https://andymeier.net)\n\nRelease %s:%s\n\nDigest: %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${IMAGE##*@}" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: accepted-digest-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/digest.txt
-          if-no-files-found: error
+          printf '[Review staging](https://andymeier.net)\n\nRevision %s\n\nImage %s\n' "$REVISION" "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

@@ -12,12 +12,8 @@ export const hostname = staging ? 'andymeier.net' : 'andymeier.dev'
 
 const blogConfig = new pulumi.Config('andymeier')
 export const revision = blogConfig.get('revision')
-export const promotedDigest = blogConfig.get('imageDigest')
-if (staging && (revision ? !/^[a-f0-9]{40}$/.test(revision) : !pulumi.runtime.isDryRun())) {
-    throw new Error('Staging requires the source commit SHA')
-}
-if (!staging && (promotedDigest ? !/^sha256:[a-f0-9]{64}$/.test(promotedDigest) : !pulumi.runtime.isDryRun())) {
-    throw new Error('Production requires a sha256 digest from the reviewed staging release')
+if (revision === undefined ? !staging || !pulumi.runtime.isDryRun() : !/^(?!0+$)[a-f0-9]{40}$/.test(revision)) {
+    throw new Error('The Blog requires an exact source revision')
 }
 
 const rawDockerConfig = new pulumi.Config('docker')
@@ -25,6 +21,18 @@ const rawDockerConfig = new pulumi.Config('docker')
 export const dockerConfig = {
     registryUri: rawDockerConfig.require('registryUri'),
     registryAccessToken: rawDockerConfig.requireSecret('registryAccessToken'),
+}
+
+export const promotedImage = staging ? undefined : blogConfig.require('image')
+if (promotedImage !== undefined) {
+    if (!pulumi.runtime.isDryRun()) {
+        const checked = JSON.parse(process.env.CHECKED_RELEASE ?? '{}')
+        if (checked.revision !== revision || checked.image !== promotedImage) throw new Error('Staging release changed after verification')
+    }
+    const prefix = `${dockerConfig.registryUri}/andymeier-blog@sha256:`
+    if (!promotedImage.startsWith(prefix) || !/^(?!0+$)[a-f0-9]{64}$/.test(promotedImage.slice(prefix.length))) {
+        throw new Error('Production requires an immutable Blog image from the configured registry')
+    }
 }
 
 const rawCloudflareConfig = new pulumi.Config('cloudflare')

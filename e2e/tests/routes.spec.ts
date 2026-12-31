@@ -648,6 +648,7 @@ test('deployed site enforces its Cloudflare-resolved regional policy', async ({ 
 })
 
 test('consent endpoint honors the trusted forwarded scheme', async ({ request }) => {
+  test.skip(isRemote, 'Consent submissions run only against the local candidate.')
   const origin = new URL(siteBaseUrl)
   origin.protocol = 'https:'
   const response = await request.post('/privacy/consent', {
@@ -760,6 +761,7 @@ test('shared consent buttons disable while saving and recover after a failed sav
 })
 
 test('browser telemetry starts only after analytics consent', async ({ page }) => {
+  test.skip(isRemote, 'Changing analytics consent runs only against the local candidate.')
   const advertisingRequests: string[] = []
   const telemetryScripts: string[] = []
   const otlpRequests: string[] = []

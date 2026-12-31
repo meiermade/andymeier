@@ -45,9 +45,9 @@ Article assets are manually published and cached, so changing an image requires 
 
 ## Delivery
 
-Every push to `main` builds and deploys the Blog to staging (`dev`). After the Access check passes, review [staging](https://andymeier.net) and copy `release` (`run_id:attempt`, e.g. `123:1`) from the successful staging summary. Run **Deploy production** from `main` with that value. The shared queue keeps staging stable while production checks the latest staging attempt, current main HEAD and ready Blog image. If any differ, fix forward and review staging again.
+PRs preview staging only. Run **Preview** from `main` to inspect staging or production without deploying. Pushes to `main` and manual staging runs build the Blog, deploy it to `dev` and verify Cloudflare Access.
 
-Production (`prod`) promotes only the digest recorded by the successful staging attempt, without rebuilding. Its queue stays locked until the separate, unprivileged regional and browser checks finish. Retry failed checks on the original run.
+Review [staging](https://andymeier.net) before running **Deploy production** on `main`. Dispatch approves the current staging image and revision resolved through production ESC when the queued update runs, even for a configuration change. Production does not rebuild. The shared queue stays locked through the separate, unprivileged regional and browser checks.
 
 ## Testing
 

@@ -111,13 +111,6 @@ Target.create "TestE2E" <| fun _ ->
         </> "andymeier-e2e"
     BrowserE2E.runLocal Trace.trace repoDir e2eDir (playwrightImage ()) baseUrl stateDirectory
 
-Target.create "SelectStagingAcceptance" <| fun _ ->
-    let digest =
-        StagingAcceptance.select BuildProcess.run
-            (Environment.GetEnvironmentVariable "STAGING_RELEASE")
-            (Environment.GetEnvironmentVariable "GITHUB_SHA")
-    File.AppendAllText(Environment.GetEnvironmentVariable "GITHUB_OUTPUT", $"digest={digest}\n")
-
 Target.create "VerifyPublishedAnalytics" <| fun _ ->
     BrowserE2E.runPublished
         Trace.trace

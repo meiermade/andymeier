@@ -27,4 +27,4 @@ const image = config.staging ? new dockerBuild.Image(config.identifier, {
 
 export const imageRef = image
     ? pulumi.interpolate`${repository}@${image.digest}`
-    : `${repository}@${config.promotedDigest ?? `sha256:${'0'.repeat(64)}`}`
+    : config.promotedImage!
